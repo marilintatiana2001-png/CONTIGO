@@ -3877,7 +3877,105 @@ def registrar_emocion():
     finally:
         cerrar_conexion(cursor, conexion)
 
+@app.route("/api/registros-emocionales", methods=["GET"])
+@requiere_sesion
+def listar_registros_emocionales():
+    conexion = None
+    cursor = None
 
+    try:
+        conexion = conectar_db()
+        cursor = conexion.cursor(dictionary=True)
+
+        cursor.execute("""
+            SELECT
+                r.id_registro,
+                e.nombre AS emocion,
+                r.intensidad,
+                r.fecha_hora
+            FROM registros_emocionales AS r
+            INNER JOIN emociones AS e
+                ON e.id_emocion = r.id_emocion
+            WHERE r.id_usuario = %s
+            ORDER BY r.fecha_hora DESC, r.id_registro DESC
+        """, (session["id_usuario"],))
+
+        filas = cursor.fetchall()
+        registros = []
+
+        for fila in filas:
+            fecha = fila.get("fecha_hora")
+            registros.append({
+                "id_registro": int(fila["id_registro"]),
+                "emocion": fila["emocion"],
+                "intensidad": int(fila["intensidad"]),
+                "fecha_hora": (
+                    fecha.isoformat()
+                    if hasattr(fecha, "isoformat")
+                    else str(fecha) if fecha else None
+                )
+            })
+
+        return jsonify({"registros": registros}), 200
+
+    except Error:
+        app.logger.exception("Error al listar registros emocionales")
+        return jsonify({
+            "mensaje": "No pudimos cargar tu historial emocional."
+        }), 500
+
+    finally:
+        cerrar_conexion(cursor, conexion)
+
+
+@app.route("/api/registros-emocionales/<int:id_registro>", methods=["DELETE"])
+@requiere_sesion
+def eliminar_registro_emocional(id_registro):
+    if not validar_csrf_contigo():
+        return jsonify({
+            "mensaje": "Solicitud no autorizada."
+        }), 403
+
+    conexion = None
+    cursor = None
+
+    try:
+        conexion = conectar_db()
+        cursor = conexion.cursor()
+
+        cursor.execute("""
+            DELETE FROM registros_emocionales
+            WHERE id_registro = %s
+              AND id_usuario = %s
+        """, (
+            id_registro,
+            session["id_usuario"]
+        ))
+
+        eliminadas = cursor.rowcount
+        conexion.commit()
+
+        if eliminadas == 0:
+            return jsonify({
+                "mensaje": "Registro emocional no encontrado."
+            }), 404
+
+        return jsonify({
+            "mensaje": "Registro emocional eliminado correctamente.",
+            "id_registro": id_registro
+        }), 200
+
+    except Error:
+        if conexion is not None:
+            conexion.rollback()
+
+        app.logger.exception("Error al eliminar registro emocional")
+        return jsonify({
+            "mensaje": "No pudimos eliminar el registro emocional."
+        }), 500
+
+    finally:
+        cerrar_conexion(cursor, conexion)
 # ============================================================
 # CONTIGO - EDITAR NOMBRE Y FOTO DE PERFIL
 # ============================================================

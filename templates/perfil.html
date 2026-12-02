@@ -561,10 +561,45 @@
                         <span>Días con registros</span>
                     </article>
 
+                    
                 </div>
 
             </section>
+<!-- HISTORIAL DE REGISTROS EMOCIONALES (RF03 / RF04) -->
 
+            <section
+                class="perfil-resumen contigo-grafica-tarjeta"
+                aria-labelledby="historial-emocional-titulo"
+            >
+
+                <div class="contigo-grafica-cabecera">
+
+                    <h2 id="historial-emocional-titulo">
+                        🗂️ Historial de registros emocionales
+                    </h2>
+
+                    <img
+                        class="contigo-grafica-logo"
+                        src="{{ url_for('static', filename='img/logo-contigo.jpeg') }}"
+                        alt="Zorrito de CONTIGO"
+                    >
+
+                </div>
+
+                <p class="contigo-grafica-subtitulo">
+                    Revisa tus emociones registradas con su
+                    intensidad (1 a 5) y fecha, o elimina
+                    un registro cuando lo desees.
+                </p>
+
+                <div
+                    id="historial-registros-emocionales"
+                    aria-live="polite"
+                >
+                    Cargando historial emocional...
+                </div>
+
+            </section>
             <!-- GRÁFICA SEMANAL -->
 
             <section
@@ -776,6 +811,54 @@
 
     </nav>
 
+    <!-- MODAL DE CONFIRMACIÓN PARA BORRAR REGISTRO EMOCIONAL -->
+
+    <div
+        id="modal-confirmar-emocion"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-modal-emocion"
+        hidden
+        style="position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(47, 30, 87, 0.45);"
+    >
+        <div
+            style="width: 100%; max-width: 390px; padding: 22px; border-radius: 22px; background: #ffffff; border: 2px solid #e6d5ff; box-shadow: 0 16px 40px rgba(61, 35, 112, 0.22); text-align: center;"
+        >
+            <h2
+                id="titulo-modal-emocion"
+                style="margin: 0 0 10px; color: #542b96; font-size: 19px;"
+            >
+                ¿Eliminar este registro emocional?
+            </h2>
+
+            <p
+                id="detalle-modal-emocion"
+                style="margin: 0 0 18px; color: #67587d; font-size: 14px; line-height: 1.5;"
+            >
+                Esta acción eliminará el registro de tu historial.
+            </p>
+
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button
+                    type="button"
+                    id="cancelar-borrar-emocion"
+                    class="perfil-boton-secundario"
+                    style="flex: 1;"
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    id="confirmar-borrar-emocion"
+                    class="perfil-boton-principal"
+                    style="flex: 1; background: #b83b5e; color: #ffffff;"
+                >
+                    Sí, eliminar
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 </body>

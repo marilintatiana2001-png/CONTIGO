@@ -40,6 +40,7 @@
 
     let tokenCSRF = "";
     let notificaciones = [];
+    let registroPendienteBorrar = null;
     let operacionEnCurso = false;
     let temporizadorMensaje;
 
@@ -1154,6 +1155,39 @@
     document.addEventListener(
         "DOMContentLoaded",
         () => {
+                    const botonCancelarEmocion = $("cancelar-borrar-emocion");
+        const botonConfirmarEmocion = $("confirmar-borrar-emocion");
+
+        if (botonCancelarEmocion) {
+            botonCancelarEmocion.addEventListener("click", cerrarModalEmocion);
+        }
+
+        if (botonConfirmarEmocion) {
+            botonConfirmarEmocion.addEventListener("click", async () => {
+                if (operacionEnCurso || !registroPendienteBorrar) {
+                    return;
+                }
+
+                const idRegistro = registroPendienteBorrar.id_registro;
+                operacionEnCurso = true;
+                botonConfirmarEmocion.disabled = true;
+
+                try {
+                    await escribirAPI(
+                        `/api/registros-emocionales/${idRegistro}`,
+                        "DELETE"
+                    );
+                    cerrarModalEmocion();
+                    informar("Registro emocional eliminado correctamente.");
+                    await cargarResumen();
+                } catch (error) {
+                    informar(error.message, true);
+                } finally {
+                    botonConfirmarEmocion.disabled = false;
+                    operacionEnCurso = false;
+                }
+            });
+        }
 
             // NAVEGACIÓN DE MI PERFIL
 
@@ -1248,3 +1282,123 @@
     );
 
 })();
+
+function formatearFechaRegistro(valorISO) {
+    if (!valorISO) {
+        return "Sin fecha";
+    }
+    const fecha = new Date(valorISO);
+    if (Number.isNaN(fecha.getTime())) {
+        return String(valorISO);
+    }
+    return fecha.toLocaleString("es-CO", {
+        dateStyle: "medium",
+        timeStyle: "short"
+    });
+}
+
+function cerrarModalEmocion() {
+    const modal = $("modal-confirmar-emocion");
+    registroPendienteBorrar = null;
+    if (modal) {
+        modal.hidden = true;
+    }
+}
+
+function abrirModalEmocion(registro) {
+    const modal = $("modal-confirmar-emocion");
+    const detalle = $("detalle-modal-emocion");
+    registroPendienteBorrar = registro;
+
+    if (detalle) {
+        detalle.textContent =
+            `Emoción: ${registro.emocion} · Intensidad: ${registro.intensidad}/5 · ` +
+            `Fecha: ${formatearFechaRegistro(registro.fecha_hora)}. Esta acción no se puede deshacer.`;
+    }
+
+    if (modal) {
+        modal.hidden = false;
+    }
+}
+
+function pintarHistorialEmocional(registros) {
+    const contenedor = $("historial-registros-emocionales");
+    if (!contenedor) {
+        return;
+    }
+
+    contenedor.replaceChildren();
+
+    if (!Array.isArray(registros) || registros.length === 0) {
+        contenedor.appendChild(
+            crearNodo(
+                "p",
+                "Todavía no tienes registros emocionales guardados.",
+                "contigo-grafica-vacio"
+            )
+        );
+        return;
+    }
+
+    const lista = crearNodo("div", "", "contigo-categorias-lista");
+
+    registros.forEach((reg) => {
+        const tarjeta = crearNodo("article", "", "contigo-categoria-fila");
+        tarjeta.style.cssText =
+            "padding: 12px 14px; border: 1px solid #eadcf9; border-radius: 14px; background: #fbf9ff;";
+
+        const filaSuperior = crearNodo("div", "", "contigo-categoria-cabecera");
+        filaSuperior.style.alignItems = "center";
+
+        const info = crearNodo("div");
+        const titulo = crearNodo(
+            "strong",
+            `${reg.emocion || "Emoción"} — Intensidad ${reg.intensidad}/5`
+        );
+        const fechaTexto = crearNodo(
+            "div",
+            formatearFechaRegistro(reg.fecha_hora)
+        );
+        fechaTexto.style.cssText = "color: #786b8c; font-size: 12px; margin-top: 2px;";
+        info.append(titulo, fechaTexto);
+
+        const botonEliminar = crearNodo("button", "Eliminar");
+        botonEliminar.type = "button";
+        botonEliminar.setAttribute(
+            "aria-label",
+            `Eliminar registro de ${reg.emocion} del ${formatearFechaRegistro(reg.fecha_hora)}`
+        );
+        botonEliminar.style.cssText =
+            "padding: 7px 12px; border: 1px solid #e7b5c4; border-radius: 10px; background: #fff0f4; color: #99334d; font-weight: 700; cursor: pointer;";
+
+        botonEliminar.addEventListener("click", () => {
+            if (!operacionEnCurso) {
+                abrirModalEmocion(reg);
+            }
+        });
+
+        filaSuperior.append(info, botonEliminar);
+        tarjeta.appendChild(filaSuperior);
+        lista.appendChild(tarjeta);
+    });
+
+    contenedor.appendChild(lista);
+}
+
+async function cargarHistorialEmocional() {
+    const contenedor = $("historial-registros-emocionales");
+    try {
+        const datos = await api("/api/registros-emocionales");
+        pintarHistorialEmocional(datos.registros || []);
+    } catch (error) {
+        if (contenedor) {
+            contenedor.replaceChildren(
+                crearNodo(
+                    "p",
+                    "No pudimos cargar tu historial emocional: " + error.message,
+                    "contigo-grafica-vacio"
+                )
+            );
+        }
+    }
+}
