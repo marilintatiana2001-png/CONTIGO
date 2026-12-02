@@ -1,15 +1,15 @@
-
 /* =====================================================
    CONTIGO - MI PERFIL
    Flask + MariaDB + JavaScript
 
    Funciones:
-   - Información del usuario
-   - Progreso emocional
-   - Gráfica semanal de emociones
-   - Gráfica de actividades completadas
-   - Notificaciones
-   - Marcar notificaciones como leídas
+- Información del usuario
+- Progreso emocional
+- Historial y borrado de registros emocionales
+- Gráfica semanal de emociones
+- Gráfica de actividades completadas
+- Notificaciones
+- Marcar notificaciones como leídas
 
    Las preferencias y los permisos
    se administran en Configuración.
@@ -79,6 +79,23 @@
             elemento.textContent =
                 formatoNumero(valor);
         }
+    }
+
+    function formatearFechaRegistro(valorISO) {
+        if (!valorISO) {
+            return "Sin fecha";
+        }
+
+        const fecha = new Date(valorISO);
+
+        if (Number.isNaN(fecha.getTime())) {
+            return String(valorISO);
+        }
+
+        return fecha.toLocaleString("es-CO", {
+            dateStyle: "medium",
+            timeStyle: "short"
+        });
     }
 
     // ==========================================
@@ -193,6 +210,116 @@
     }
 
     // ==========================================
+    // HISTORIAL Y BORRADO EMOCIONAL (RF03/RF04)
+    // ==========================================
+
+    function cerrarModalEmocion() {
+        const modal = $("modal-confirmar-emocion");
+        registroPendienteBorrar = null;
+        if (modal) {
+            modal.hidden = true;
+        }
+    }
+
+    function abrirModalEmocion(registro) {
+        const modal = $("modal-confirmar-emocion");
+        const detalle = $("detalle-modal-emocion");
+        registroPendienteBorrar = registro;
+
+        if (detalle) {
+            detalle.textContent =
+                `Emoción: ${registro.emocion} · Intensidad: ${registro.intensidad}/5 · ` +
+                `Fecha: ${formatearFechaRegistro(registro.fecha_hora)}. Esta acción no se puede deshacer.`;
+        }
+
+        if (modal) {
+            modal.hidden = false;
+        }
+    }
+
+    function pintarHistorialEmocional(registros) {
+        const contenedor = $("historial-registros-emocionales");
+        if (!contenedor) {
+            return;
+        }
+
+        contenedor.replaceChildren();
+
+        if (!Array.isArray(registros) || registros.length === 0) {
+            contenedor.appendChild(
+                crearNodo(
+                    "p",
+                    "Todavía no tienes registros emocionales guardados.",
+                    "contigo-grafica-vacio"
+                )
+            );
+            return;
+        }
+
+        const lista = crearNodo("div", "", "contigo-categorias-lista");
+
+        registros.forEach((reg) => {
+            const tarjeta = crearNodo("article", "", "contigo-categoria-fila");
+            tarjeta.style.cssText =
+                "padding: 12px 14px; border: 1px solid #eadcf9; border-radius: 14px; background: #fbf9ff;";
+
+            const filaSuperior = crearNodo("div", "", "contigo-categoria-cabecera");
+            filaSuperior.style.alignItems = "center";
+
+            const info = crearNodo("div");
+            const titulo = crearNodo(
+                "strong",
+                `${reg.emocion || "Emoción"} — Intensidad ${reg.intensidad}/5`
+            );
+            const fechaTexto = crearNodo(
+                "div",
+                formatearFechaRegistro(reg.fecha_hora)
+            );
+            fechaTexto.style.cssText = "color: #786b8c; font-size: 12px; margin-top: 2px;";
+            info.append(titulo, fechaTexto);
+
+            const botonEliminar = crearNodo("button", "Eliminar");
+            botonEliminar.type = "button";
+            botonEliminar.setAttribute(
+                "aria-label",
+                `Eliminar registro de ${reg.emocion} del ${formatearFechaRegistro(reg.fecha_hora)}`
+            );
+            botonEliminar.style.cssText =
+                "padding: 7px 12px; border: 1px solid #e7b5c4; border-radius: 10px; background: #fff0f4; color: #99334d; font-weight: 700; cursor: pointer;";
+
+            botonEliminar.addEventListener("click", () => {
+                if (!operacionEnCurso) {
+                    abrirModalEmocion(reg);
+                }
+            });
+
+            filaSuperior.append(info, botonEliminar);
+            tarjeta.appendChild(filaSuperior);
+            lista.appendChild(tarjeta);
+        });
+
+        contenedor.appendChild(lista);
+    }
+
+    async function cargarHistorialEmocional() {
+        const contenedor = $("historial-registros-emocionales");
+        try {
+            const datos = await api("/api/registros-emocionales");
+            pintarHistorialEmocional(datos.registros || []);
+        } catch (error) {
+            if (contenedor) {
+                contenedor.replaceChildren(
+                    crearNodo(
+                        "p",
+                        "No pudimos cargar tu historial emocional: " + error.message,
+                        "contigo-grafica-vacio"
+                    )
+                );
+            }
+        }
+    }
+
+    // ==========================================
     // NAVEGACIÓN DEL PERFIL
     // ==========================================
 
@@ -229,6 +356,7 @@
 
         if (nombre === "progreso") {
             cargarResumen();
+            cargarHistorialEmocional();
         }
     }
 
@@ -303,8 +431,6 @@
         let totalSemana = 0;
         let diasConRegistros = 0;
 
-        // Calcular totales reales
-
         semana.forEach((dia) => {
 
             const emociones =
@@ -356,8 +482,6 @@
             return;
         }
 
-        // Asignar colores a cada emoción
-
         const nombres = [...conteos.keys()].sort(
             (a, b) => a.localeCompare(b, "es")
         );
@@ -370,8 +494,6 @@
                 colores[indice % colores.length]
             );
         });
-
-        // Crear columnas
 
         const grafica = crearNodo(
             "div",
@@ -482,8 +604,6 @@
 
         caja.appendChild(grafica);
 
-        // Leyenda de colores
-
         nombres.forEach((nombre) => {
 
             const item = crearNodo(
@@ -508,8 +628,6 @@
 
             leyenda.appendChild(item);
         });
-
-        // Nota de reflexión
 
         const frecuente = [...conteos.entries()]
             .sort((a, b) => b[1] - a[1])[0];
@@ -590,8 +708,6 @@
             return;
         }
 
-        // GRÁFICA CIRCULAR
-
         let acumulado = 0;
 
         const sectores = datos.map(
@@ -657,8 +773,6 @@
 
         dona.appendChild(centro);
         externo.appendChild(dona);
-
-        // BARRAS POR CATEGORÍA
 
         const lista = crearNodo(
             "div",
@@ -785,8 +899,6 @@
             const resumen =
                 datos.resumen || {};
 
-            // DATOS PERSONALES
-
             if (perfil.nombre) {
                 $("nombre-usuario").textContent =
                     perfil.nombre;
@@ -821,8 +933,6 @@
                 }
             }
 
-            // CONTADORES
-
             colocarNumero(
                 "total-emociones",
                 resumen.registros_emocionales
@@ -848,8 +958,6 @@
                 resumen.dias_con_registros
             );
 
-            // GRÁFICAS
-
             if (datos.graficas) {
 
                 dibujarSemana(
@@ -866,6 +974,8 @@
                     "Todavía no hay datos de gráficas disponibles."
                 );
             }
+
+            await cargarHistorialEmocional();
 
         } catch (error) {
 
@@ -900,10 +1010,6 @@
 
                 lista.textContent =
                     "Consultando tus notificaciones...";
-
-                // La generación de recomendaciones
-                // utiliza el backend existente.
-                // No envía mensajes a contactos.
 
                 try {
                     await escribirAPI(
@@ -999,8 +1105,6 @@
 
             tarjeta.append(titulo, mensaje);
 
-            // FECHA
-
             if (item.fecha_creacion) {
 
                 const fecha = new Date(
@@ -1017,8 +1121,6 @@
                     );
                 }
             }
-
-            // ACCIONES
 
             const acciones = crearNodo(
                 "div",
@@ -1083,8 +1185,6 @@
 
                 acciones.appendChild(boton);
             }
-
-            // ENLACE VOLUNTARIO A RED DE APOYO
 
             if (item.enlace === "/red-apoyo") {
 
@@ -1155,39 +1255,43 @@
     document.addEventListener(
         "DOMContentLoaded",
         () => {
-                    const botonCancelarEmocion = $("cancelar-borrar-emocion");
-        const botonConfirmarEmocion = $("confirmar-borrar-emocion");
 
-        if (botonCancelarEmocion) {
-            botonCancelarEmocion.addEventListener("click", cerrarModalEmocion);
-        }
+            const botonCancelarEmocion = $("cancelar-borrar-emocion");
+            const botonConfirmarEmocion = $("confirmar-borrar-emocion");
 
-        if (botonConfirmarEmocion) {
-            botonConfirmarEmocion.addEventListener("click", async () => {
-                if (operacionEnCurso || !registroPendienteBorrar) {
-                    return;
-                }
+            if (botonCancelarEmocion) {
+                botonCancelarEmocion.addEventListener("click", cerrarModalEmocion);
+            }
 
-                const idRegistro = registroPendienteBorrar.id_registro;
-                operacionEnCurso = true;
-                botonConfirmarEmocion.disabled = true;
+            if (botonConfirmarEmocion) {
+                botonConfirmarEmocion.addEventListener("click", async () => {
+                    if (operacionEnCurso || !registroPendienteBorrar) {
+                        return;
+                    }
 
-                try {
-                    await escribirAPI(
-                        `/api/registros-emocionales/${idRegistro}`,
-                        "DELETE"
-                    );
-                    cerrarModalEmocion();
-                    informar("Registro emocional eliminado correctamente.");
-                    await cargarResumen();
-                } catch (error) {
-                    informar(error.message, true);
-                } finally {
-                    botonConfirmarEmocion.disabled = false;
-                    operacionEnCurso = false;
-                }
-            });
-        }
+                    const idRegistro = registroPendienteBorrar.id_registro;
+                    operacionEnCurso = true;
+                    botonConfirmarEmocion.disabled = true;
+
+                    try {
+                        await escribirAPI(
+                            `/api/registros-emocionales/${idRegistro}`,
+                            "DELETE"
+                        );
+                        cerrarModalEmocion();
+                        informar("Registro emocional eliminado correctamente.");
+                        await Promise.all([
+                            cargarResumen(),
+                            cargarHistorialEmocional()
+                        ]);
+                    } catch (error) {
+                        informar(error.message, true);
+                    } finally {
+                        botonConfirmarEmocion.disabled = false;
+                        operacionEnCurso = false;
+                    }
+                });
+            }
 
             // NAVEGACIÓN DE MI PERFIL
 
@@ -1245,6 +1349,7 @@
 
                     if (evento.key === "Escape") {
                         cerrarCampana();
+                        cerrarModalEmocion();
                     }
                 }
             );
@@ -1282,123 +1387,3 @@
     );
 
 })();
-
-function formatearFechaRegistro(valorISO) {
-    if (!valorISO) {
-        return "Sin fecha";
-    }
-    const fecha = new Date(valorISO);
-    if (Number.isNaN(fecha.getTime())) {
-        return String(valorISO);
-    }
-    return fecha.toLocaleString("es-CO", {
-        dateStyle: "medium",
-        timeStyle: "short"
-    });
-}
-
-function cerrarModalEmocion() {
-    const modal = $("modal-confirmar-emocion");
-    registroPendienteBorrar = null;
-    if (modal) {
-        modal.hidden = true;
-    }
-}
-
-function abrirModalEmocion(registro) {
-    const modal = $("modal-confirmar-emocion");
-    const detalle = $("detalle-modal-emocion");
-    registroPendienteBorrar = registro;
-
-    if (detalle) {
-        detalle.textContent =
-            `Emoción: ${registro.emocion} · Intensidad: ${registro.intensidad}/5 · ` +
-            `Fecha: ${formatearFechaRegistro(registro.fecha_hora)}. Esta acción no se puede deshacer.`;
-    }
-
-    if (modal) {
-        modal.hidden = false;
-    }
-}
-
-function pintarHistorialEmocional(registros) {
-    const contenedor = $("historial-registros-emocionales");
-    if (!contenedor) {
-        return;
-    }
-
-    contenedor.replaceChildren();
-
-    if (!Array.isArray(registros) || registros.length === 0) {
-        contenedor.appendChild(
-            crearNodo(
-                "p",
-                "Todavía no tienes registros emocionales guardados.",
-                "contigo-grafica-vacio"
-            )
-        );
-        return;
-    }
-
-    const lista = crearNodo("div", "", "contigo-categorias-lista");
-
-    registros.forEach((reg) => {
-        const tarjeta = crearNodo("article", "", "contigo-categoria-fila");
-        tarjeta.style.cssText =
-            "padding: 12px 14px; border: 1px solid #eadcf9; border-radius: 14px; background: #fbf9ff;";
-
-        const filaSuperior = crearNodo("div", "", "contigo-categoria-cabecera");
-        filaSuperior.style.alignItems = "center";
-
-        const info = crearNodo("div");
-        const titulo = crearNodo(
-            "strong",
-            `${reg.emocion || "Emoción"} — Intensidad ${reg.intensidad}/5`
-        );
-        const fechaTexto = crearNodo(
-            "div",
-            formatearFechaRegistro(reg.fecha_hora)
-        );
-        fechaTexto.style.cssText = "color: #786b8c; font-size: 12px; margin-top: 2px;";
-        info.append(titulo, fechaTexto);
-
-        const botonEliminar = crearNodo("button", "Eliminar");
-        botonEliminar.type = "button";
-        botonEliminar.setAttribute(
-            "aria-label",
-            `Eliminar registro de ${reg.emocion} del ${formatearFechaRegistro(reg.fecha_hora)}`
-        );
-        botonEliminar.style.cssText =
-            "padding: 7px 12px; border: 1px solid #e7b5c4; border-radius: 10px; background: #fff0f4; color: #99334d; font-weight: 700; cursor: pointer;";
-
-        botonEliminar.addEventListener("click", () => {
-            if (!operacionEnCurso) {
-                abrirModalEmocion(reg);
-            }
-        });
-
-        filaSuperior.append(info, botonEliminar);
-        tarjeta.appendChild(filaSuperior);
-        lista.appendChild(tarjeta);
-    });
-
-    contenedor.appendChild(lista);
-}
-
-async function cargarHistorialEmocional() {
-    const contenedor = $("historial-registros-emocionales");
-    try {
-        const datos = await api("/api/registros-emocionales");
-        pintarHistorialEmocional(datos.registros || []);
-    } catch (error) {
-        if (contenedor) {
-            contenedor.replaceChildren(
-                crearNodo(
-                    "p",
-                    "No pudimos cargar tu historial emocional: " + error.message,
-                    "contigo-grafica-vacio"
-                )
-            );
-        }
-    }
-}
